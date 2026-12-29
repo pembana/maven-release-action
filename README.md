@@ -80,10 +80,10 @@ on:
         required: true
         default: release
       release-version:
-        description: Release version (e.g. 1.0.0-M1). Leave empty for snapshots.
+        description: Release version (e.g. 1.0.0-M1). Leave both version fields blank in snapshot mode.
         type: string
       next-snapshot-version:
-        description: Next development version (e.g. 1.0.0-SNAPSHOT). Leave empty for snapshots.
+        description: Next development version. Blank keeps the current snapshot for milestones and RCs. Required for stable releases.
         type: string
       dry-run:
         description: Verify and sign without uploading to Central, pushing refs or publishing notes
@@ -171,9 +171,12 @@ push and pull request builds on `clean verify`.
 ## Run and recover
 
 1. Dispatch with **dry-run** checked. In `snapshot` mode leave both versions
-   empty. In `release` mode, add changes under `## Unreleased` first. Use
-   `1.0.0-M1` or `1.0.0-RC1` with `1.0.0-SNAPSHOT`, or `1.0.0` with a later
-   snapshot such as `1.0.1-SNAPSHOT`. The base must match the current POM.
+   empty. In `release` mode, add changes under `## Unreleased` first. The
+   release base must match the current POM. For a milestone or RC such as
+   `1.0.0-M1` or `1.0.0-RC1`, leave `next-snapshot-version` blank to reuse
+   `1.0.0-SNAPSHOT` or specify a later snapshot. For a stable release such
+   as `1.0.0`, enter a later snapshot such as `1.0.1-SNAPSHOT`. The run
+   summary shows the resolved next version.
 2. Review the prepared notes, CI results, revision and `signed-*` artifact.
    The [composite action](action.yml) invokes JReleaser in dry-run mode,
    then checks the full file list, POMs, signatures, checksums, snapshot

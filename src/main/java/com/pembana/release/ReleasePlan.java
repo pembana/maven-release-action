@@ -37,25 +37,33 @@ public final class ReleasePlan {
 		if (args.length != 7) {
 			throw new IllegalArgumentException("Expected mode, current, release, next, output, repository URL and previous tag");
 		}
-		validate(args[0], args[1], args[2], args[3]);
+		String next = resolveNextSnapshot(args[0], args[1], args[2], args[3]);
 		if (args[0].equals("release")) {
 			writeChangelog(Files.readString(Path.of("CHANGELOG.md")), args[2], Path.of(args[4]), args[5], args[6]);
+			// prepare.sh uses this value for both the POMs and the signed commit.
+			System.out.println(next);
 		}
 	}
 
-	static void validate(String mode, String current, String release, String next) {
+	static String resolveNextSnapshot(String mode, String current, String release, String next) {
 		check(current.matches(VERSION + "-SNAPSHOT"), "Expected a development snapshot on main");
 		if (mode.equals("snapshot")) {
 			check(release.isEmpty() && next.isEmpty(), "Leave both version inputs empty for snapshots");
-			return;
+			return "";
 		}
 		check(mode.equals("release"), "Choose release or snapshot");
 		check(release.matches(VERSION + "(-(M|RC)[1-9][0-9]*)?"), "Expected a stable, milestone or RC version");
-		check(next.matches(VERSION + "-SNAPSHOT"), "Expected the next development version ending in -SNAPSHOT");
 		String base = release.split("-", 2)[0];
 		check(current.equals(base + "-SNAPSHOT"), "Release base must match " + current);
+		boolean stable = release.equals(base);
+		if (next.isEmpty()) {
+			check(!stable, "Stable releases require next-snapshot-version. Choose a snapshot later than " + current);
+			return current;
+		}
+		check(next.matches(VERSION + "-SNAPSHOT"), "Expected next-snapshot-version in the form X.Y.Z-SNAPSHOT");
 		int order = compareVersions(next, current);
-		check(order >= 0 && (order > 0 || !release.equals(base)), "Choose a later development version");
+		check(order > 0 || (order == 0 && !stable), "Choose a later development version");
+		return next;
 	}
 
 	private static int compareVersions(String next, String current) {

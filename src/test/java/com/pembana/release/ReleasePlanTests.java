@@ -39,27 +39,43 @@ class ReleasePlanTests {
 
 	@Test
 	void acceptsOnlyExplicitPublicationModes() {
-		ReleasePlan.validate("snapshot", CURRENT, "", "");
-		ReleasePlan.validate("release", CURRENT, "1.9.0-M1", CURRENT);
-		ReleasePlan.validate("release", CURRENT, "1.9.0-RC2", CURRENT);
-		ReleasePlan.validate("release", CURRENT, "1.9.0", "1.10.0-SNAPSHOT");
-		assertThrows(IllegalArgumentException.class, () -> ReleasePlan.validate("", CURRENT, "", ""));
-		assertThrows(IllegalArgumentException.class, () -> ReleasePlan.validate("snapshot", "1.9.0", "", ""));
-		assertThrows(IllegalArgumentException.class, () -> ReleasePlan.validate("snapshot", CURRENT, "1.9.0", ""));
-		assertThrows(IllegalArgumentException.class, () -> ReleasePlan.validate("snapshot", CURRENT, "", CURRENT));
+		assertEquals("", ReleasePlan.resolveNextSnapshot("snapshot", CURRENT, "", ""));
+		assertEquals("1.10.0-SNAPSHOT", ReleasePlan.resolveNextSnapshot("release", CURRENT, "1.9.0", "1.10.0-SNAPSHOT"));
+		assertThrows(IllegalArgumentException.class, () -> ReleasePlan.resolveNextSnapshot("", CURRENT, "", ""));
+		assertThrows(IllegalArgumentException.class, () -> ReleasePlan.resolveNextSnapshot("snapshot", "1.9.0", "", ""));
+		assertThrows(IllegalArgumentException.class, () -> ReleasePlan.resolveNextSnapshot("snapshot", CURRENT, "1.9.0", ""));
+		assertThrows(IllegalArgumentException.class, () -> ReleasePlan.resolveNextSnapshot("snapshot", CURRENT, "", CURRENT));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"1.9.0-M1", "1.9.0-RC2"})
+	void prereleaseDefaultsToCurrentSnapshotAndHonorsAnExplicitOverride(String release) {
+		assertEquals(CURRENT, ReleasePlan.resolveNextSnapshot("release", CURRENT, release, ""));
+		assertEquals(CURRENT, ReleasePlan.resolveNextSnapshot("release", CURRENT, release, CURRENT));
+		assertEquals("2.0.0-SNAPSHOT", ReleasePlan.resolveNextSnapshot("release", CURRENT, release, "2.0.0-SNAPSHOT"));
+		assertThrows(IllegalArgumentException.class,
+				() -> ReleasePlan.resolveNextSnapshot("release", CURRENT, release, "1.8.0-SNAPSHOT"));
+		assertThrows(IllegalArgumentException.class,
+				() -> ReleasePlan.resolveNextSnapshot("release", CURRENT, release, "invalid"));
+	}
+
+	@Test
+	void blankNextVersionStillRequiresAMatchingReleaseBase() {
+		assertThrows(IllegalArgumentException.class,
+				() -> ReleasePlan.resolveNextSnapshot("release", CURRENT, "1.8.0-M1", ""));
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = {"", "1.9", "01.9.0", "1.9.0-M0", "1.9.0-M01", "1.9.0-RC", "1.8.0", CURRENT, "1.9.0\n"})
 	void rejectsInvalidOrMismatchedRelease(String version) {
 		assertThrows(IllegalArgumentException.class,
-				() -> ReleasePlan.validate("release", CURRENT, version, "2.0.0-SNAPSHOT"));
+				() -> ReleasePlan.resolveNextSnapshot("release", CURRENT, version, "2.0.0-SNAPSHOT"));
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = {"", "1.9.1", "1.8.0-SNAPSHOT", CURRENT, "1.09.1-SNAPSHOT"})
 	void stableReleaseRequiresALaterDevelopmentVersion(String next) {
-		assertThrows(IllegalArgumentException.class, () -> ReleasePlan.validate("release", CURRENT, "1.9.0", next));
+		assertThrows(IllegalArgumentException.class, () -> ReleasePlan.resolveNextSnapshot("release", CURRENT, "1.9.0", next));
 	}
 
 	@Test

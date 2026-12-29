@@ -8,7 +8,7 @@ fail() {
 
 mode=$1
 release_version=$2
-next_snapshot=$3
+requested_snapshot=$3
 output=$4
 repository_url=$5
 tag="v$release_version"
@@ -23,12 +23,13 @@ unset JRELEASER_GPG_SECRET_KEY
 current_version=$(env -u JRELEASER_GPG_PASSPHRASE ./mvnw -B -ntp -q -N help:evaluate \
   -Dexpression=project.version -DforceStdout -Dstyle.color=never)
 previous_tag=$(git describe --first-parent --match 'v[0-9]*' --abbrev=0 "$base" 2>/dev/null || true)
-env -u JRELEASER_GPG_PASSPHRASE java "$action_dir/src/main/java/com/pembana/release/ReleasePlan.java" \
-  "$mode" "$current_version" "$release_version" "$next_snapshot" "$output" "$repository_url" "$previous_tag"
+next_snapshot=$(env -u JRELEASER_GPG_PASSPHRASE java "$action_dir/src/main/java/com/pembana/release/ReleasePlan.java" \
+  "$mode" "$current_version" "$release_version" "$requested_snapshot" "$output" "$repository_url" "$previous_tag")
 if [[ $mode == snapshot ]]; then
   printf 'revision=%s\nversion=%s\n' "$base" "$current_version" >> "$GITHUB_OUTPUT"
   exit 0
 fi
+printf 'Next development version `%s`\n\n' "$next_snapshot" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 if git show-ref --verify --quiet "refs/tags/$tag"; then
   fail "Tag $tag already exists."
 fi

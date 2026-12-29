@@ -38,6 +38,18 @@ git clone --bare -q . "$work/remote.git"
 git remote add origin "$work/remote.git"
 base=$(git rev-parse HEAD)
 export GITHUB_SHA="$base" GITHUB_REF=refs/heads/main GITHUB_OUTPUT="$work/outputs"
+# A blank next version for a milestone must restore the original snapshot.
+git clone -q . "$work/milestone"
+(
+  cd "$work/milestone"
+  export GITHUB_OUTPUT="$work/milestone-outputs" GITHUB_STEP_SUMMARY="$work/summary"
+  bash "$action/scripts/prepare.sh" release 1.0.0-M1 "" "$work/milestone-refs" https://example.invalid/project Fixture
+  test "$(git show v1.0.0-M1:pom.xml)" = 1.0.0-M1
+  test "$(git show release-next:pom.xml)" = 1.0.0-SNAPSHOT
+  test "$(git log -1 --format=%s release-next)" = "chore(release): begin 1.0.0-SNAPSHOT"
+  grep -Fx 'Next development version `1.0.0-SNAPSHOT`' "$GITHUB_STEP_SUMMARY"
+)
+
 bash "$action/scripts/prepare.sh" release 1.0.0 1.0.1-SNAPSHOT "$work/refs" https://example.invalid/project Fixture
 git bundle verify "$work/refs/release.bundle"
 test "$(git show v1.0.0:pom.xml)" = 1.0.0
