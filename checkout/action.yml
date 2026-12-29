@@ -1,0 +1,43 @@
+name: Check out prepared release
+description: Restore the signed release commit and snapshot commit from this run.
+inputs:
+  artifact-id:
+    description: ID of the prepared release artifact
+    required: true
+  tag:
+    description: Signed release tag
+    required: true
+  revision:
+    description: Expected release commit
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Require a single prepared release
+      shell: bash
+      env:
+        ARTIFACT_ID: ${{ inputs.artifact-id }}
+        RELEASE_TAG: ${{ inputs.tag }}
+        RELEASE_REVISION: ${{ inputs.revision }}
+      run: |
+        [[ $ARTIFACT_ID =~ ^[0-9]+$ ]]
+        [[ $RELEASE_TAG =~ ^v[0-9]+[.][0-9]+[.][0-9]+(-(M|RC)[1-9][0-9]*)?$ ]]
+        [[ $RELEASE_REVISION =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]
+
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        path: ${{ runner.temp }}/prepared-release
+
+    - name: Restore the release refs
+      shell: bash
+      env:
+        RELEASE_TAG: ${{ inputs.tag }}
+        RELEASE_REVISION: ${{ inputs.revision }}
+      run: |
+        tag_ref="refs/tags/$RELEASE_TAG"
+        git fetch --no-tags "$RUNNER_TEMP/prepared-release/release.bundle" \
+          "$tag_ref:$tag_ref" refs/heads/release-next:refs/heads/release-next
+        test "$(git rev-parse "$tag_ref^{commit}")" = "$RELEASE_REVISION"
+        test "$(git rev-parse "$RELEASE_REVISION^")" = "$GITHUB_SHA"
+        git switch --detach "$RELEASE_REVISION"

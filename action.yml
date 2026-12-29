@@ -1,0 +1,117 @@
+name: Publish Maven artifacts
+description: Sign and verify a staged Maven reactor, then optionally upload it with JReleaser.
+inputs:
+  revision:
+    description: Commit that produced the staged files
+    required: true
+  version:
+    description: Expected Maven project version
+    required: true
+  mode:
+    description: Explicit release or snapshot selection
+    required: true
+  dry-run:
+    description: Only false allows an upload
+    default: 'true'
+  manifest:
+    description: Expected Maven coordinates and artifact suffixes
+    default: .github/release/artifacts.properties
+  public-key:
+    description: ASCII-armored public signing key
+    required: true
+  private-key:
+    description: ASCII-armored private signing key
+    required: true
+  passphrase:
+    description: Signing key passphrase
+  central-username:
+    description: Portal token username for live uploads
+  central-password:
+    description: Portal token password for live uploads
+outputs:
+  deployment-id:
+    description: Central deployment ID for a live release
+    value: ${{ steps.deployment.outputs.id }}
+
+runs:
+  using: composite
+  steps:
+    - name: Confirm the publication revision, version and mode
+      shell: bash
+      env:
+        REVISION: ${{ inputs.revision }}
+        VERSION: ${{ inputs.version }}
+        MODE: ${{ inputs.mode }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: |
+        test "$(git rev-parse HEAD)" = "$REVISION"
+        test "$(./mvnw -B -ntp -q -N help:evaluate -Dexpression=project.version -DforceStdout -Dstyle.color=never)" = "$VERSION"
+        [[ $DRY_RUN == true || $DRY_RUN == false ]]
+        case "$MODE:$VERSION" in
+          snapshot:*-SNAPSHOT) ;;
+          release:*-SNAPSHOT) exit 1 ;;
+          release:*) ;;
+          *) echo "Publication mode and version disagree." >&2; exit 1 ;;
+        esac
+        printf 'Version `%s` at `%s`\n' "$VERSION" "$REVISION" | tee target/revision.txt >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Sign locally with JReleaser
+      shell: bash
+      env:
+        JRELEASER_GITHUB_TOKEN: ${{ github.token }}
+        JRELEASER_GPG_PASSPHRASE: ${{ inputs.passphrase }}
+        JRELEASER_GPG_PUBLIC_KEY: ${{ inputs.public-key }}
+        JRELEASER_GPG_SECRET_KEY: ${{ inputs.private-key }}
+        JRELEASER_MAVENCENTRAL_STAGE: UPLOAD
+        JRELEASER_MAVENCENTRAL_SONATYPE_USERNAME: dry-run
+        JRELEASER_MAVENCENTRAL_SONATYPE_PASSWORD: dry-run
+        JRELEASER_NEXUS2_USERNAME: dry-run
+        JRELEASER_NEXUS2_PASSWORD: dry-run
+      run: ./mvnw -B -ntp -N -Ppublication -Djreleaser.dry.run=true jreleaser:deploy
+
+    - name: Verify expected files, signatures, checksums and Central bundle
+      shell: bash
+      env:
+        JRELEASER_GPG_PUBLIC_KEY: ${{ inputs.public-key }}
+        VERSION: ${{ inputs.version }}
+        MANIFEST: ${{ inputs.manifest }}
+      run: java "$GITHUB_ACTION_PATH/src/main/java/com/pembana/release/VerifyPublication.java" "$VERSION" "$MANIFEST" | tee target/verified.sha256
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: signed-${{ inputs.version }}-${{ github.run_attempt }}
+        path: |
+          target/revision.txt
+          target/verified.sha256
+          target/staging-deploy/
+          target/jreleaser/deploy/mavenCentral/sonatype/*-bundle.zip
+        if-no-files-found: error
+        retention-days: 30
+
+    - name: Upload the verified staging repository with JReleaser
+      if: inputs.dry-run == 'false'
+      shell: bash
+      env:
+        JRELEASER_GITHUB_TOKEN: ${{ github.token }}
+        JRELEASER_GPG_PASSPHRASE: ${{ inputs.passphrase }}
+        JRELEASER_GPG_PUBLIC_KEY: ${{ inputs.public-key }}
+        JRELEASER_GPG_SECRET_KEY: ${{ inputs.private-key }}
+        JRELEASER_MAVENCENTRAL_STAGE: UPLOAD
+        JRELEASER_MAVENCENTRAL_SONATYPE_USERNAME: ${{ inputs.central-username }}
+        JRELEASER_MAVENCENTRAL_SONATYPE_PASSWORD: ${{ inputs.central-password }}
+        JRELEASER_NEXUS2_USERNAME: ${{ inputs.central-username }}
+        JRELEASER_NEXUS2_PASSWORD: ${{ inputs.central-password }}
+      run: |
+        : "${JRELEASER_NEXUS2_USERNAME:?Missing Central token username}"
+        : "${JRELEASER_NEXUS2_PASSWORD:?Missing Central token password}"
+        ./mvnw -B -ntp -N -Ppublication jreleaser:deploy
+
+    - name: Record the Central deployment ID
+      id: deployment
+      if: inputs.mode == 'release' && inputs.dry-run == 'false'
+      shell: bash
+      run: |
+        id=$(sed -n 's/^deployMavenCentralSonatypeDeploymentId=//p' target/jreleaser/output.properties)
+        [[ $id =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]
+        printf 'id=%s\n' "$id" >> "$GITHUB_OUTPUT"
+        printf 'Central deployment ID `%s`\n' "$id" >> "$GITHUB_STEP_SUMMARY"
