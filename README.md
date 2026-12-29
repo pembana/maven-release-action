@@ -59,7 +59,10 @@ Replace every `SHARED_REVISION` below with the **same reviewed commit SHA**
 of this repository. Update the repository guard and project name.
 The reusable jobs check out their own code at the
 [called workflow revision](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#example-usage-of-job-context-workflow-identity).
-Environment secrets are read directly in those jobs.
+The caller passes only the named release secrets. This also supports existing
+repository secrets. A job using the `maven-central` environment receives
+[environment secrets in preference to repository secrets](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow)
+with the same names.
 
 ### Caller in `.github/workflows/release.yml`
 
@@ -99,6 +102,9 @@ jobs:
     name: Prepare publication from main
     if: github.repository == 'owner/example' && github.ref == 'refs/heads/main'
     uses: pembana/maven-release-action/.github/workflows/prepare.yml@SHARED_REVISION
+    secrets:
+      JRELEASER_GPG_SECRET_KEY: ${{ inputs.mode == 'release' && secrets.JRELEASER_GPG_SECRET_KEY || '' }}
+      JRELEASER_GPG_PASSPHRASE: ${{ inputs.mode == 'release' && secrets.JRELEASER_GPG_PASSPHRASE || '' }}
     with:
       project-name: Example
       mode: ${{ inputs.mode }}
@@ -119,6 +125,12 @@ jobs:
     permissions:
       contents: write
     uses: pembana/maven-release-action/.github/workflows/publish.yml@SHARED_REVISION
+    secrets:
+      JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
+      JRELEASER_GPG_PASSPHRASE: ${{ secrets.JRELEASER_GPG_PASSPHRASE }}
+      JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.JRELEASER_GPG_PUBLIC_KEY }}
+      JRELEASER_NEXUS2_USERNAME: ${{ !inputs.dry-run && secrets.JRELEASER_NEXUS2_USERNAME || '' }}
+      JRELEASER_NEXUS2_PASSWORD: ${{ !inputs.dry-run && secrets.JRELEASER_NEXUS2_PASSWORD || '' }}
     with:
       project-name: Example
       mode: ${{ inputs.mode }}

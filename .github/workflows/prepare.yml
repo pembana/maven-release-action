@@ -2,6 +2,11 @@ name: Prepare Maven publication
 
 on:
   workflow_call:
+    secrets:
+      JRELEASER_GPG_SECRET_KEY:
+        required: false
+      JRELEASER_GPG_PASSPHRASE:
+        required: false
     inputs:
       project-name:
         type: string
