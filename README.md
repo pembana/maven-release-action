@@ -36,8 +36,9 @@ For a single JAR project, use `root=example-core` and keep just the
 
 ## Configure GitHub.com
 
-In the **calling repository**, create the environment `maven-central`.
-Restrict it to the branch `main`, configure reviewers and set these secrets.
+In each **calling repository**, open **Settings → Secrets and variables →
+Actions** and add these **repository secrets**. The shared action repository
+needs no signing key or Portal token.
 
 | Name | Value |
 | --- | --- |
@@ -51,7 +52,7 @@ Register the public key with the GitHub account that has verified its primary
 `Name <email>` identity. The workflow signs both commits, the annotated tag
 and the Maven files. Allow the built-in GitHub token to advance `main`,
 create `v*` tags and publish GitHub releases. Only those two jobs use write
-access. Keep credentials out of the build matrix.
+access.
 
 ## Connect the workflows
 
@@ -59,10 +60,10 @@ Replace every `SHARED_REVISION` below with the **same reviewed commit SHA**
 of this repository. Update the repository guard and project name.
 The reusable jobs check out their own code at the
 [called workflow revision](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#example-usage-of-job-context-workflow-identity).
-The caller passes only the named release secrets. This also supports existing
-repository secrets. A job using the `maven-central` environment receives
-[environment secrets in preference to repository secrets](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow)
-with the same names.
+The caller passes only the named repository secrets. Dry runs withhold the
+Portal token. The build matrix receives no release secrets. Restrict write
+access and review workflow changes because other workflows in the repository
+can also use [repository secrets](https://docs.github.com/en/actions/reference/security/secure-use).
 
 ### Caller in `.github/workflows/release.yml`
 

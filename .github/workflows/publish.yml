@@ -4,11 +4,11 @@ on:
   workflow_call:
     secrets:
       JRELEASER_GPG_SECRET_KEY:
-        required: false
+        required: true
       JRELEASER_GPG_PASSPHRASE:
         required: false
       JRELEASER_GPG_PUBLIC_KEY:
-        required: false
+        required: true
       JRELEASER_NEXUS2_USERNAME:
         required: false
       JRELEASER_NEXUS2_PASSWORD:
@@ -47,7 +47,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    environment: maven-central
     outputs:
       deployment-id: ${{ steps.deployment.outputs.deployment-id }}
     steps:
@@ -107,7 +106,6 @@ jobs:
     if: inputs.mode == 'release' && !inputs.dry-run
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    environment: maven-central
     steps:
       - name: Check out the release action at the called workflow revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -128,7 +126,6 @@ jobs:
     needs: central-validation
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    environment: maven-central
     permissions:
       contents: write
     steps:
@@ -162,7 +159,6 @@ jobs:
     needs: [publication, push-release]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    environment: maven-central
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
